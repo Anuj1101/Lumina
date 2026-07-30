@@ -6,10 +6,6 @@ const documentSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
-    pageCount: {
-      type: Number,
-      default: 0,
-    },
     uploadedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -23,6 +19,15 @@ const documentSchema = new mongoose.Schema(
     subject: {
       type: String,
       required: true,
+    },
+    pageCount: {
+      type: Number,
+      default: 0,
+    },
+
+    processingError: {
+      type: String,
+      default: null,
     },
     status: {
       type: String,

@@ -1,7 +1,9 @@
 const Document = require("../models/Document");
+const DocumentContent = require("../models/documentContent");
 const uploadToCloudinary = require("../utils/uploadToCloudinary");
 const cloudinary = require("../config/cloudinary");
 const pythonApi = require("../utils/pythonApi");
+const documentContent = require("../models/documentContent");
 const uploadDocument = async (req, res) => {
   try {
     const file = req.file;
@@ -46,64 +48,89 @@ const getDoc = async (req, res) => {
     docs,
   });
 };
-const deleteDoc = async (req, res) =>{
+const deleteDoc = async (req, res) => {
   try {
-    const document=await Document.findById(req.params.id);
-    if(!document)return res.status(400).json({
-      message:"no ducument found",
-      success:false,
-    })
-    if(document.uploadedBy.toString()!==req.user.id)return res.status(403).json({
-      message:"You are not authorised to delete data",
-      success:false
-    })
+    const document = await Document.findById(req.params.id);
+    if (!document)
+      return res.status(400).json({
+        message: "no ducument found",
+        success: false,
+      });
+    if (document.uploadedBy.toString() !== req.user.id)
+      return res.status(403).json({
+        message: "You are not authorised to delete data",
+        success: false,
+      });
     await document.deleteOne();
     return res.status(200).json({
-      message:"document deleted successfully",
-      success:true
-    })
+      message: "document deleted successfully",
+      success: true,
+    });
   } catch (err) {
     res.status(400).json({
-      message:"error in deletion",
-      success:false,
-      error:err.message
-    })
+      message: "error in deletion",
+      success: false,
+      error: err.message,
+    });
   }
-}
-const processDocument=async(req,res)=>{
+};
+const processDocument = async (req, res) => {
+  const id = req.params.id;
   try {
-    const id=req.params.id;
-    if(!id)return res.status(400).json({
-      message:'no id found',
-      success:false
-    })
-    const doc= await Document.findById(id);
-    if(!doc){
+    if (!id)
+      return res.status(400).json({
+        message: "no id found",
+        success: false,
+      });
+    const doc = await Document.findById(id);
+    if (!doc) {
       return res.status(404).json({
-        message:"no document found with this id",
-        success:false
-      })
+        message: "no document found with this id",
+        success: false,
+      });
     }
-    if(doc.uploadedBy.toString()!==req.user.id){
+    if (doc.uploadedBy.toString() !== req.user.id) {
       return res.status(403).json({
-        message:"you are not authorised to process this document",
-        success:false
-      })
+        message: "you are not authorised to process this document",
+        success: false,
+      });
     }
-    const response=await pythonApi.post(`/process`,{fileUrl:doc.fileUrl,documentId:doc._id});
-    if(!response.data.success)return res.status(400).json({
-      message:response.data.message,
-      success:false
-    })
+    const response = await pythonApi.post(`/process`, {
+      fileUrl: doc.fileUrl,
+      documentId: doc._id,
+    });
+    if (!response.data.success)
+      return res.status(400).json({
+        message: response.data.message,
+        success: false,
+      });
+    const data = response.data;
+    await DocumentContent.findOneAndUpdate(
+      {
+        documentId: data.documentId,
+      },
+      { pages: data.pages },
+      { upsert: true, new: true },
+    );
+    await Document.findByIdAndUpdate(data.documentId, {
+      status: "ready",
+      pageCount: data.pageCount,
+      processingError: null,
+    });
     return res.status(200).json({
-      message:response.data.message,
-      success:true
-    })
+      message: "document processed successfully",
+      success: true,
+    });
   } catch (err) {
-    return res.status(500).json({message:"found error in processsing",
-      error:err.message,
-      success:false
-    })
+    await Document.findByIdAndUpdate(id, {
+      status: "failed",
+      processingError: err.response?.data?.detail || err.message,
+    });
+    return res.status(500).json({
+      message: "found error in processsing",
+      error: err.message,
+      success: false,
+    });
   }
-}
-module.exports = { uploadDocument, getDoc ,deleteDoc,processDocument};
+};
+module.exports = { uploadDocument, getDoc, deleteDoc, processDocument };
